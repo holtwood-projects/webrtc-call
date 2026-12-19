@@ -12,4 +12,10 @@ services:
       # 与 webrtc-signaling 共享的 JWT 密钥。设置后客户端必须携带
       # signaling 签发的 join-token（?token=）才能连接；留空则跳过校验。
       - SIGNAL_JWT_SECRET=${SIGNAL_JWT_SECRET:-}
+      # 可选 TURN 配置。TURN_URLS 支持逗号分隔，例如：
+      # turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp
+      - STUN_URLS=${STUN_URLS:-}
+      - TURN_URLS=${TURN_URLS:-}
+      - TURN_USERNAME=${TURN_USERNAME:-}
+      - TURN_CREDENTIAL=${TURN_CREDENTIAL:-}
     restart: unless-stopped

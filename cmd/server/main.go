@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
@@ -29,6 +30,47 @@ func parseOrigins(raw string) (origins []string, allowAll bool) {
 	return origins, false
 }
 
+type iceServer struct {
+	URLs       []string `json:"urls"`
+	Username   string   `json:"username,omitempty"`
+	Credential string   `json:"credential,omitempty"`
+}
+
+func splitEnvList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func iceServersFromEnv() []iceServer {
+	stunURLs := splitEnvList(os.Getenv("STUN_URLS"))
+	if len(stunURLs) == 0 {
+		stunURLs = []string{"stun:stun.l.google.com:19302"}
+	}
+
+	servers := []iceServer{{URLs: stunURLs}}
+	turnURLs := splitEnvList(os.Getenv("TURN_URLS"))
+	if len(turnURLs) > 0 {
+		turn := iceServer{
+			URLs:       turnURLs,
+			Username:   strings.TrimSpace(os.Getenv("TURN_USERNAME")),
+			Credential: os.Getenv("TURN_CREDENTIAL"),
+		}
+		servers = append(servers, turn)
+	}
+	return servers
+}
+
+func writeIceServers(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string][]iceServer{"iceServers": iceServersFromEnv()})
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -54,6 +96,14 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", hub.HandleWS)
+	mux.HandleFunc("/api/ice-servers", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		writeIceServers(w)
+	})
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if hub.IsClosed() {

@@ -1238,7 +1238,19 @@
   <script>
     const $ = s => document.querySelector(s);
     const myId = "u-" + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 10));
-    const iceServers = [{ urls: ["stun:stun.l.google.com:19302"] }];
+    let iceServers = [{ urls: ["stun:stun.l.google.com:19302"] }];
+    let iceServersLoaded = false;
+
+    async function loadIceServers() {
+      if (iceServersLoaded) return;
+      const resp = await fetch("/api/ice-servers", { cache: "no-store" });
+      if (!resp.ok) throw new Error("ICE config HTTP " + resp.status);
+      const data = await resp.json();
+      if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+        iceServers = data.iceServers;
+      }
+      iceServersLoaded = true;
+    }
 
     const ICON = {
       mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>',
@@ -1837,6 +1849,12 @@
       els.toggleCam.classList.remove("btn-dock--muted");
       els.localAvatar.classList.remove("active");
       els.startBtn.disabled = true;
+
+      try {
+        await loadIceServers();
+      } catch {
+        logSystem("ICE 配置读取失败，使用默认 STUN");
+      }
 
       setStatus("正在获取音视频设备权限...", "info");
       try {
